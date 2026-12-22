@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🐷 Cerdos App</title>
+  <script src="https://unpkg.com/@solana/web3.js@1.91.7/lib/index.iife.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0D0D0D;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        linear-gradient(rgba(255,45,149,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,45,149,0.03) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+    }
+
+    .container { max-width: 440px; width: 100%; position: relative; z-index: 1; }
+
+    /* ── Wallet Card ── */
+    .card {
+      background: linear-gradient(145deg, #1A1A2E 0%, #16162A 100%);
+      border-radius: 24px;
+      padding: 40px 32px 24px;
+      border: 1px solid rgba(255,45,149,0.15);
+      box-shadow: 0 0 40px rgba(255,45,149,0.08), 0 20px 60px rgba(0,0,0,0.5);
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .logo-img {
+      width: 80px; height: 80px; border-radius: 16px; object-fit: cover;
+      margin-bottom: 8px; border: 2px solid rgba(255,45,149,0.3);
+      box-shadow: 0 0 30px rgba(255,45,149,0.2);
+    }
+
+    h1 {
+      font-size: 24px; font-weight: 800; color: #FF2D95;
+      text-shadow: 0 0 20px rgba(255,45,149,0.4); margin-bottom: 2px;
+    }
+
+    .subtitle { color: #8888AA; font-size: 13px; margin-bottom: 24px; }
+
+    .btn-connect {
+      background: linear-gradient(135deg, #FF2D95 0%, #BF5FFF 100%);
+      color: white; border: none; padding: 14px 32px; border-radius: 14px;
+      font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.3s;
+      width: 100%; box-shadow: 0 0 30px rgba(255,45,149,0.3);
+    }
+    .btn-connect:hover { transform: translateY(-2px); box-shadow: 0 0 50px rgba(255,45,149,0.5); }
+    .btn-connect:disabled { background: #333; cursor: not-allowed; box-shadow: none; }
+
+    /* ── Resultados wallet ── */
+    .result {
+      margin-top: 20px; padding: 20px 16px; border-radius: 16px;
+      display: none; animation: slideUp 0.4s ease;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .result.success {
+      background: rgba(57,255,20,0.06);
+      border: 1px solid rgba(57,255,20,0.3);
+      box-shadow: 0 0 30px rgba(57,255,20,0.1);
+    }
+    .result.fail {
+      background: rgba(255,45,149,0.06);
+      border: 1px solid rgba(255,45,149,0.25);
+      box-shadow: 0 0 30px rgba(255,45,149,0.08);
+    }
+    .result.visible { display: block; }
+    .result-title { font-size: 18px; font-weight: 800; margin-bottom: 10px; }
+    .success .result-title { color: #39FF14; text-shadow: 0 0 15px rgba(57,255,20,0.4); }
+    .fail .result-title { color: #FF2D95; text-shadow: 0 0 15px rgba(255,45,149,0.3); }
+    .wallet-info {
+      background: rgba(255,255,255,0.04); border-radius: 12px;
+      padding: 10px; margin-top: 10px; font-size: 12px; color: #999; word-break: break-all;
+    }
+    .wallet-info strong { display: block; color: #BF5FFF; margin-bottom: 4px; }
+    .balance { font-size: 32px; font-weight: 900; color: #39FF14; text-shadow: 0 0 25px rgba(57,255,20,0.5); margin: 6px 0; }
+    .balance-label { color: #39FF14; font-weight: 600; font-size: 13px; opacity: 0.8; text-transform: uppercase; letter-spacing: 2px; }
+    .btn-disconnect {
+      background: transparent; border: 1px solid rgba(255,255,255,0.1);
+      color: #888; padding: 8px 20px; border-radius: 12px; font-size: 13px;
+      cursor: pointer; margin-top: 14px; transition: all 0.2s;
+    }
+    .btn-disconnect:hover { border-color: #FF2D95; color: #FF2D95; }
+    .loading {
+      display: inline-block; width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.2); border-top-color: white;
+      border-radius: 50%; animation: spin 0.6s linear infinite;
+      margin-right: 8px; vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ═══════════════════════════════════════════
+       🎰 TRAGAMONEDAS
+       ═══════════════════════════════════════════ */
+    .slot-card {
+      background: linear-gradient(145deg, #1A1A2E 0%, #16162A 100%);
+      border-radius: 24px; padding: 28px 24px 24px;
+      border: 1px solid rgba(57,255,20,0.12);
+      box-shadow: 0 0 50px rgba(57,255,20,0.06), 0 20px 60px rgba(0,0,0,0.5);
+      text-align: center; margin-bottom: 24px;
+    }
+
+    .slot-subtitle { color: #666; font-size: 12px; margin-bottom: 20px; }
+
+    /* ── Reels ── */
+    .reels { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; }
+    .reel-box {
+      width: 100px; height: 100px; background: linear-gradient(145deg, #111122 0%, #0A0A18 100%);
+      border-radius: 16px; border: 2px solid rgba(57,255,20,0.15); overflow: hidden;
+      position: relative; box-shadow: inset 0 0 20px rgba(0,0,0,0.5), 0 0 20px rgba(57,255,20,0.05);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .reel-box img { width: 80px; height: 80px; object-fit: contain; }
+    .reel-box.spinning img { animation: reelFlicker 0.08s infinite; }
+    @keyframes reelFlicker {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.7; transform: scale(0.92); }
+    }
+    .reel-box.win {
+      border-color: #39FF14 !important;
+      box-shadow: 0 0 30px rgba(57,255,20,0.4), inset 0 0 20px rgba(57,255,20,0.1) !important;
+      animation: winPulse 0.4s ease-in-out 3;
+    }
+    @keyframes winPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+
+    /* ── Botón ── */
+    .btn-spin {
+      background: linear-gradient(135deg, #39FF14 0%, #00CC66 100%);
+      color: #0D0D0D; border: none; padding: 16px 48px; border-radius: 14px;
+      font-size: 20px; font-weight: 800; cursor: pointer; transition: all 0.3s;
+      box-shadow: 0 0 40px rgba(57,255,20,0.3); text-transform: uppercase;
+      letter-spacing: 3px; width: 100%;
+    }
+    .btn-spin:hover { transform: translateY(-3px); box-shadow: 0 0 60px rgba(57,255,20,0.5); }
+    .btn-spin:disabled { background: #222; color: #555; cursor: not-allowed; box-shadow: none; transform: none; }
+    .btn-spin.free-mode { background: linear-gradient(135deg, #666 0%, #444 100%); box-shadow: 0 0 20px rgba(255,255,255,0.05); }
+
+    /* ── Resultado ── */
+    .slot-result {
+      margin-top: 16px; padding: 14px; border-radius: 12px;
+      font-weight: 700; font-size: 16px; min-height: 48px;
+      display: flex; align-items: center; justify-content: center; transition: all 0.3s;
+    }
+    .slot-result.win-show {
+      background: rgba(57,255,20,0.08); border: 1px solid rgba(57,255,20,0.3);
+      color: #39FF14; text-shadow: 0 0 10px rgba(57,255,20,0.3); animation: slideUp 0.4s ease;
+    }
+    .slot-result.error-show {
+      background: rgba(255,45,149,0.08); border: 1px solid rgba(255,45,149,0.25);
+      color: #FF2D95; animation: slideUp 0.4s ease;
+    }
+    .slot-result .multiplier { font-size: 28px; font-weight: 900; display: block; margin-top: 2px; }
+    .slot-result .tx-link { font-size: 11px; opacity: 0.6; margin-top: 6px; display: block; word-break: break-all; }
+
+    .mode-badge {
+      display: inline-block; padding: 4px 12px; border-radius: 8px;
+      font-size: 11px; font-weight: 700; margin-bottom: 12px;
+    }
+    .mode-badge.free { background: rgba(255,255,255,0.05); color: #666; border: 1px solid rgba(255,255,255,0.08); }
+    .mode-badge.real { background: rgba(57,255,20,0.1); color: #39FF14; border: 1px solid rgba(57,255,20,0.25); }
+
+    /* ── Paytable ── */
+    .paytable {
+      display: flex; justify-content: space-around; margin-top: 20px;
+      padding: 12px; background: rgba(255,255,255,0.03);
+      border-radius: 12px; border: 1px solid rgba(255,255,255,0.05);
+    }
+    .pay-item { text-align: center; font-size: 12px; color: #888; }
+    .pay-item img { width: 40px; height: 40px; object-fit: contain; margin-bottom: 4px; display: block; }
+    .pay-item .pay-value { color: #39FF14; font-weight: 700; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ═══════════ Wallet Card ═══════════ -->
+    <div class="card">
+      <img class="logo-img" src="logo-cerdos.jpg" alt="Cerdos Logo">
+      <h1>Cerdos App <span style="font-size:14px;color:#666;">v2.0</span></h1>
+      <p class="subtitle">¿Eres un cerdo especulador?</p>
+
+      <button id="btnConnect" class="btn-connect" onclick="connectWallet()">
+        Conectar Wallet
+      </button>
+
+      <div id="resultSuccess" class="result success">
+        <div class="result-title">✨ ¡Eres un cerdo especulador!</div>
+        <div class="balance" id="balanceDisplay">0</div>
+        <div class="balance-label">CERDOS</div>
+        <div class="wallet-info">
+          <strong>🔑 Wallet</strong>
+          <span id="walletDisplay">—</span>
+        </div>
+        <button class="btn-disconnect" onclick="disconnectWallet()">Desconectar</button>
+      </div>
+
+      <div id="resultFail" class="result fail">
+        <div class="result-title">🐽 Todavía no eres un cerdo especulador</div>
+        <p style="color:#888;font-size:14px;margin-bottom:12px;">No tenés tokens CERDOS en esta wallet.</p>
+        <div class="wallet-info">
+          <strong>🔑 Wallet</strong>
+          <span id="walletDisplayFail">—</span>
+        </div>
+        <button class="btn-disconnect" onclick="disconnectWallet()">Desconectar</button>
+      </div>
+    </div>
+
+    <!-- ═══════════ TRAGAMONEDAS ═══════════ -->
+    <div class="slot-card">
+      <div class="mode-badge free" id="modeBadge">MODO PRUEBA</div>
+      <div class="slot-subtitle" id="slotSubtitle">1 CERDO por giro · ¡3 iguales y ganás!</div>
+
+      <div class="reels">
+        <div class="reel-box" id="reel0"><img id="img0" src="mojarra_x1.jpg" alt="Slot 1"></div>
+        <div class="reel-box" id="reel1"><img id="img1" src="mojarra_x1.jpg" alt="Slot 2"></div>
+        <div class="reel-box" id="reel2"><img id="img2" src="mojarra_x1.jpg" alt="Slot 3"></div>
+      </div>
+
+      <button class="btn-spin free-mode" id="btnSpin" onclick="spin()">🎰 GIRAR</button>
+      <div class="slot-result" id="slotResult"></div>
+
+      <div class="paytable">
+        <div class="pay-item"><img src="mojarra_x1.jpg" alt="Mojarra"><span class="pay-value">x1</span>Mojarra</div>
+        <div class="pay-item"><img src="tiburon_x5.jpg" alt="Tiburón"><span class="pay-value">x5</span>Tiburón</div>
+        <div class="pay-item"><img src="ballena_x15.jpg" alt="Ballena"><span class="pay-value">x15</span>Ballena</div>
+        <div class="pay-item"><img src="cerdo_x40.jpg" alt="Cerdo"><span class="pay-value">x40</span>Cerdo</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Audios ── -->
+  <audio id="soundSpin" src="giro.mp3" preload="auto"></audio>
+  <audio id="soundWin" src="pago.mp3" preload="auto"></audio>
+
+  <script>
+    // ═══════════════════════════════════════
+    // CONSTANTS
+    // ═══════════════════════════════════════
+    const CERDOS_DECIMALS = 2;
+    const API_BASE = (window.CERDOS_API_BASE || window.location.origin).replace(/\/$/, '');
+    const BET_RAW = 100;  // 1 CERDO = 100 raw
+
+    const ICONS = [
+      { name: 'Mojarra', file: 'mojarra_x1.jpg', multiplier: 1 },
+      { name: 'Tiburón', file: 'tiburon_x5.jpg', multiplier: 5 },
+      { name: 'Ballena', file: 'ballena_x15.jpg', multiplier: 15 },
+      { name: 'Cerdo',   file: 'cerdo_x40.jpg', multiplier: 40 }
+    ];
+
+    // ═══════════════════════════════════════
+    // STATE
+    // ═══════════════════════════════════════
+    let walletPublicKey = null;
+    let currentProvider = null;
+    let playerBalanceRaw = 0;  // raw units
+    let spinning = false;
+
+    // ═══════════════════════════════════════
+    // HELPERS
+    // ═══════════════════════════════════════
+    function b64decode(b64) { const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i=0; i<bin.length; i++) bytes[i] = bin.charCodeAt(i); return bytes; }
+    function b64encode(bytes) { let bin = ''; for (let i=0; i<bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin); }
+
+    function setSlotMessage(cssClass, mainText, subText, subClass) {
+      slotResult.className = 'slot-result' + (cssClass ? ' ' + cssClass : '');
+      slotResult.replaceChildren();
+      if (mainText) {
+        slotResult.appendChild(document.createTextNode(mainText));
+      }
+      if (subText) {
+        const span = document.createElement('span');
+        if (subClass) span.className = subClass;
+        span.textContent = subText;
+        slotResult.appendChild(span);
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // DOM refs
+    // ═══════════════════════════════════════
+    const btnConnect = document.getElementById('btnConnect');
+    const resultSuccess = document.getElementById('resultSuccess');
+    const resultFail = document.getElementById('resultFail');
+    const reelImgs = [
+      document.getElementById('img0'), document.getElementById('img1'), document.getElementById('img2')
+    ];
+    const reelBoxes = [
+      document.getElementById('reel0'), document.getElementById('reel1'), document.getElementById('reel2')
+    ];
+    const btnSpin = document.getElementById('btnSpin');
+    const slotResult = document.getElementById('slotResult');
+    const soundSpin = document.getElementById('soundSpin');
+    const soundWin = document.getElementById('soundWin');
+    const modeBadge = document.getElementById('modeBadge');
+    const slotSubtitle = document.getElementById('slotSubtitle');
+
+    // ═══════════════════════════════════════
+    // UI HELPERS
+    // ═══════════════════════════════════════
+    function setRealMode(active) {
+      if (active) {
+        modeBadge.textContent = 'MODO REAL';
+        modeBadge.className = 'mode-badge real';
+        btnSpin.classList.remove('free-mode');
+        btnSpin.textContent = '🎰 GIRAR 1 CERDO';
+        slotSubtitle.textContent = '1 CERDO por giro · ¡3 iguales y ganás!';
+      } else {
+        modeBadge.textContent = 'MODO PRUEBA';
+        modeBadge.className = 'mode-badge free';
+        btnSpin.classList.add('free-mode');
+        btnSpin.textContent = '🎰 GIRAR (prueba)';
+        slotSubtitle.textContent = 'Conectá tu wallet para jugar por CERDOS reales';
+      }
+    }
+
+    function updateBalanceDisplay() {
+      const cerdos = playerBalanceRaw / Math.pow(10, CERDOS_DECIMALS);
+      document.getElementById('balanceDisplay').textContent =
+        cerdos % 1 === 0 ? cerdos.toLocaleString() : cerdos.toFixed(2);
+    }
+
+    // ═══════════════════════════════════════
+    // WALLET: Provider detection
+    // ═══════════════════════════════════════
+    function getProvider() {
+      if (typeof window !== 'undefined') {
+        if (window.phantom?.solana?.isPhantom) return window.phantom.solana;
+        if (window.solflare?.isSolflare) return window.solflare;
+        if (window.solana?.isPhantom || window.solana?.isSolflare) return window.solana;
+      }
+      return null;
+    }
+
+    // ═══════════════════════════════════════
+    // WALLET: Connect
+    // ═══════════════════════════════════════
+    async function connectWallet() {
+      const provider = getProvider();
+      if (!provider) {
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        if (isMobile) {
+          window.location.href = `https://phantom.app/ul/browse/${encodeURIComponent(window.location.href)}?ref=${encodeURIComponent(window.location.href)}`;
+          return;
+        }
+        alert('No se detectó Phantom ni Solflare.\n\nDesktop: instalá Phantom desde phantom.app\nMobile: abrí esta página desde el navegador de Phantom.');
+        return;
+      }
+      try {
+        btnConnect.disabled = true;
+        btnConnect.innerHTML = '<span class="loading"></span>Conectando...';
+        const resp = await provider.connect();
+        walletPublicKey = resp.publicKey;
+        currentProvider = provider;
+        await verifyBalance();
+      } catch (err) {
+        console.error('Error conectando:', err);
+        btnConnect.disabled = false;
+        btnConnect.innerHTML = 'Conectar Wallet';
+        if (err.code === 4001) return;
+        alert('Error al conectar: ' + err.message);
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // WALLET: Verify balance
+    // ═══════════════════════════════════════
+    async function verifyBalance() {
+      try {
+        btnConnect.innerHTML = '<span class="loading"></span>Verificando cerdos...';
+
+        // Usar endpoint server-side (evita CORS y no expone la API key del RPC)
+        const balResp = await fetch(
+          `${API_BASE}/balance?wallet=${encodeURIComponent(walletPublicKey.toString())}`
+        );
+        const balData = await balResp.json();
+        if (!balResp.ok || balData.error) throw new Error(balData.error || 'Error verificando balance');
+
+        playerBalanceRaw = balData.balance || 0;
+
+        btnConnect.style.display = 'none';
+
+        if (playerBalanceRaw > 0) {
+          resultSuccess.classList.add('visible');
+          resultFail.classList.remove('visible');
+          updateBalanceDisplay();
+          document.getElementById('walletDisplay').textContent = walletPublicKey.toString();
+          setRealMode(true);
+        } else {
+          resultSuccess.classList.remove('visible');
+          resultFail.classList.add('visible');
+          document.getElementById('walletDisplayFail').textContent = walletPublicKey.toString();
+          setRealMode(false);
+        }
+      } catch (err) {
+        console.error('Error verificando balance:', err);
+        btnConnect.style.display = 'none';
+        resultSuccess.classList.remove('visible');
+        resultFail.classList.add('visible');
+        document.getElementById('walletDisplayFail').textContent = walletPublicKey.toString();
+        setRealMode(false);
+        const failTitle = resultFail.querySelector('.result-title');
+        const failMsg = resultFail.querySelector('p');
+        failTitle.textContent = '⚠️ Error de conexión';
+        failMsg.textContent = 'No se pudo verificar el balance. Reintentá.';
+        const errDetail = document.createElement('p');
+        errDetail.style.cssText = 'color:#FF2D95;font-size:10px;margin-top:6px;word-break:break-all;opacity:0.7;';
+        errDetail.id = 'errDetail';
+        errDetail.textContent = (err.message || String(err)).substring(0, 200);
+        // Remove old detail if exists
+        const old = document.getElementById('errDetail');
+        if (old) old.remove();
+        resultFail.appendChild(errDetail);
+        let retryBtn = document.getElementById('retryBtn');
+        if (!retryBtn) {
+          retryBtn = document.createElement('button');
+          retryBtn.id = 'retryBtn';
+          retryBtn.className = 'btn-connect';
+          retryBtn.textContent = 'Reintentar verificación';
+          retryBtn.style.cssText = 'margin-top:12px;padding:12px 24px;font-size:14px;';
+          retryBtn.onclick = verifyBalance;
+          resultFail.appendChild(retryBtn);
+        }
+        retryBtn.style.display = 'block';
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // WALLET: Disconnect
+    // ═══════════════════════════════════════
+    async function disconnectWallet() {
+      if (currentProvider) {
+        try { await currentProvider.disconnect(); } catch(e) {}
+        currentProvider = null;
+      }
+      walletPublicKey = null;
+      playerBalanceRaw = 0;
+      resetUI();
+    }
+
+    function resetUI() {
+      btnConnect.style.display = 'block';
+      btnConnect.disabled = false;
+      btnConnect.innerHTML = 'Conectar Wallet';
+      resultSuccess.classList.remove('visible');
+      resultFail.classList.remove('visible');
+      const failTitle = resultFail.querySelector('.result-title');
+      const failMsg = resultFail.querySelector('p');
+      if (failTitle) failTitle.textContent = '🐽 Todavía no eres un cerdo especulador';
+      if (failMsg) failMsg.textContent = 'No tenés tokens CERDOS en esta wallet.';
+      const retryBtn = document.getElementById('retryBtn');
+      if (retryBtn) retryBtn.style.display = 'none';
+      setRealMode(false);
+    }
+
+    // ═══════════════════════════════════════
+    // 🎰 SPIN — Entry point
+    // ═══════════════════════════════════════
+    async function spin() {
+      if (spinning) return;
+
+      if (walletPublicKey && playerBalanceRaw >= BET_RAW) {
+        await spinReal();
+      } else {
+        spinFree();
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // 🎰 SPIN — Real: backend maneja envío de tx y pago
+    // ═══════════════════════════════════════
+    async function spinReal() {
+      spinning = true;
+      btnSpin.disabled = true;
+      btnSpin.textContent = '⏳ Preparando...';
+      setSlotMessage('', '', '', '');
+      reelBoxes.forEach(b => b.classList.remove('win'));
+
+      try {
+        // 1. Pedir al backend que prepare la jugada (no devuelve icons antes de confirmar)
+        const jugarResp = await fetch(`${API_BASE}/jugar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ player: walletPublicKey.toString() })
+        });
+        const jugarData = await jugarResp.json();
+        if (!jugarResp.ok || !jugarData.success) throw new Error(jugarData.error || 'Error al preparar jugada');
+
+        // 2. Firmar la tx de apuesta con la wallet
+        btnSpin.textContent = '✍️ Firmá en tu wallet...';
+        const tx = solanaWeb3.Transaction.from(b64decode(jugarData.tx));
+        const signedTx = await currentProvider.signTransaction(tx);
+
+        // 3. Enviar tx firmada + spinId al backend para verificar y confirmar on-chain
+        btnSpin.textContent = '📡 Confirmando en Solana...';
+        const confResp = await fetch(`${API_BASE}/confirmar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            spinId: jugarData.spinId,
+            player: walletPublicKey.toString(),
+            signedTx: b64encode(signedTx.serialize())
+          })
+        });
+        const confData = await confResp.json();
+        if (!confResp.ok || !confData.success) throw new Error(confData.error || 'Error al confirmar');
+
+        // Actualizar balance local
+        playerBalanceRaw = Math.max(0, playerBalanceRaw - BET_RAW);
+        if (confData.win && confData.prizeSig) playerBalanceRaw += confData.prizeRaw;
+        updateBalanceDisplay();
+        btnSpin.textContent = '🎰 GIRANDO...';
+
+        // 4. Animación con el resultado verificado por el servidor
+        const finalIcons = confData.icons;
+        doSpinAnimation(finalIcons, () => {
+          if (confData.win) {
+            const icon = ICONS[finalIcons[0]];
+            playSound(soundWin);
+            reelBoxes.forEach(b => b.classList.add('win'));
+            if (confData.payoutError) {
+              setSlotMessage(
+                'error-show',
+                `⚠️ ¡${icon.name} x3! Ganaste ${icon.multiplier} CERDOS, pero el pago falló.`,
+                `Tx apuesta: ${(confData.betSig || '').substring(0, 20)}...`,
+                'tx-link'
+              );
+            } else {
+              const txRef = confData.prizeSig || confData.betSig || '';
+              setSlotMessage(
+                'win-show',
+                `🎉 ¡${icon.name} x3!`,
+                `GANASTE ${icon.multiplier} CERDOS`,
+                'multiplier'
+              );
+              if (txRef) {
+                const txSpan = document.createElement('span');
+                txSpan.className = 'tx-link';
+                txSpan.textContent = `Tx: ${txRef.substring(0, 20)}...`;
+                slotResult.appendChild(txSpan);
+              }
+            }
+          }
+          finishSpin(confData.win);
+        });
+
+      } catch (err) {
+        console.error('Spin error:', err);
+        spinning = false;
+        btnSpin.disabled = false;
+        btnSpin.textContent = '🎰 GIRAR 1 CERDO';
+        if (err.code === 4001) {
+          setSlotMessage('error-show', '❌ Transacción cancelada', '', '');
+        } else {
+          setSlotMessage('error-show', '❌ Error: ' + (err.message || 'Transacción falló').substring(0, 120), '', '');
+        }
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // 🎰 SPIN — Free play
+    // ═══════════════════════════════════════
+    function spinFree() {
+      spinning = true;
+      btnSpin.disabled = true;
+      btnSpin.textContent = '🎰 GIRANDO...';
+      setSlotMessage('', '', '', '');
+      reelBoxes.forEach(b => b.classList.remove('win'));
+
+      const finalIcons = [randomIcon(), randomIcon(), randomIcon()];
+      doSpinAnimation(finalIcons, () => {
+        const allSame = finalIcons[0] === finalIcons[1] && finalIcons[1] === finalIcons[2];
+        if (allSame) {
+          const icon = ICONS[finalIcons[0]];
+          playSound(soundWin);
+          reelBoxes.forEach(b => b.classList.add('win'));
+          setSlotMessage(
+            'win-show',
+            `🎉 ¡${icon.name} x3!`,
+            `x${icon.multiplier} (prueba)`,
+            'multiplier'
+          );
+        }
+        finishSpin(false);
+      });
+    }
+
+    // ═══════════════════════════════════════
+    // 🎰 Animation engine
+    // ═══════════════════════════════════════
+    function doSpinAnimation(finalIcons, onComplete) {
+      playSound(soundSpin);
+      // Desbloquear win sound ahora (browser solo autoriza audio durante user gesture)
+      soundWin.volume = 0.001;
+      soundWin.play().then(() => { soundWin.pause(); soundWin.currentTime = 0; soundWin.volume = 1.0; }).catch(() => {});
+
+      const intervals = [];
+      for (let i = 0; i < 3; i++) {
+        intervals[i] = setInterval(() => {
+          reelImgs[i].src = ICONS[randomIcon()].file;
+        }, 60);
+        reelBoxes[i].classList.add('spinning');
+      }
+
+      const stopDelays = [600, 1000, 1400];
+      stopDelays.forEach((delay, idx) => {
+        setTimeout(() => {
+          clearInterval(intervals[idx]);
+          reelBoxes[idx].classList.remove('spinning');
+          reelImgs[idx].src = ICONS[finalIcons[idx]].file;
+
+          if (idx === 2) {
+            setTimeout(onComplete, 200);
+          }
+        }, delay);
+      });
+    }
+
+    function randomIcon() {
+      return Math.floor(Math.random() * ICONS.length);
+    }
+
+    function finishSpin(wasWin) {
+      spinning = false;
+      btnSpin.disabled = false;
+      soundSpin.pause();
+      soundSpin.currentTime = 0;
+
+      if (walletPublicKey && playerBalanceRaw >= BET_RAW) {
+        btnSpin.textContent = '🎰 GIRAR 1 CERDO';
+      } else if (walletPublicKey) {
+        btnSpin.textContent = '🎰 SIN SALDO';
+        btnSpin.disabled = true;
+      } else {
+        btnSpin.textContent = '🎰 GIRAR (prueba)';
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // Auto-connect on load
+    // ═══════════════════════════════════════
+    window.addEventListener('load', () => {
+      // Precargar audios (el browser Phantom puede bloquear autoplay)
+      [soundSpin, soundWin].forEach(a => { a.load(); a.volume = 1.0; });
+      const provider = getProvider();
+      if (provider) {
+        provider.on('accountChanged', () => {
+          if (walletPublicKey) disconnectWallet();
+        });
+      }
+      setRealMode(false);
+    });
+
+    // Helper: reproducir sonido de forma segura
+    function playSound(audio) {
+      audio.currentTime = 0;
+      audio.play().catch(() => {
+        // Si falla, reintentar con load
+        audio.load();
+        setTimeout(() => audio.play().catch(() => {}), 100);
+      });
+    }
+  </script>
+</body>
+</html>

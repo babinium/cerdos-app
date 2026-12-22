@@ -1,0 +1,17 @@
+# Secretos y configuración local
+.env
+*.env
+house-wallet.json
+*.keypair.json
+
+# Base de datos de jugadas
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
