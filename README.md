@@ -43,7 +43,17 @@ Tragamonedas web de 3 carretes en **Solana** para el token **CERDOS** (`CqJ5xawa
 
 > **Importante:** versiones anteriores del repositorio publicaron una API key de Helius en el historial de Git. Si todavía sigue activa, **rotala/revocala en el panel de Helius** antes de volver a desplegar.
 
-## Configuración y despliegue
+## Configuración y despliegue rápido en VPS (Ubuntu/Debian)
+
+```bash
+git clone https://github.com/babinium/cerdos-app.git
+cd cerdos-app
+bash deploy.sh
+```
+
+`deploy.sh` instala Python/venv + `gunicorn`, te pide de forma oculta tu nueva `SOLANA_RPC_URL`, crea `.env` con permisos privados (`600`) y deja el backend corriendo 24/7 como servicio `systemd` en `127.0.0.1:8989`. Después solo tenés que apuntar tu túnel HTTPS (`cloudflared`, Caddy o Nginx) a `http://127.0.0.1:8989`.
+
+### Ejecución manual (desarrollo)
 
 ```bash
 python3 -m venv .venv
