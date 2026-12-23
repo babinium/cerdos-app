@@ -102,6 +102,13 @@ class SolanaRpcClient:
 # ── Constants ───────────────────────────────────────────
 TOKEN_PROGRAM = Pubkey.from_string("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
 ASSOC_TOKEN_PROGRAM = Pubkey.from_string("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
+COMPUTE_BUDGET_PROGRAM = Pubkey.from_string("ComputeBudget111111111111111111111111111111")
+LIGHTHOUSE_PROGRAM = Pubkey.from_string("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95")
+# Benign instructions that Phantom / Solflare / Backpack may inject when signing.
+WALLET_SAFE_PROGRAMS = frozenset({
+    COMPUTE_BUDGET_PROGRAM,
+    LIGHTHOUSE_PROGRAM,
+})
 
 DEFAULT_CERDOS_MINT = "CqJ5xawaraBqH5VPSQaCk7Dfei3aju3ry2UxfWkoGdKm"
 MULTIPLIERS = (1, 5, 15, 40)  # Mojarra, Tiburón, Ballena, Cerdo
@@ -158,6 +165,52 @@ def parse_pubkey(value: Any) -> Pubkey | None:
         return Pubkey.from_string(cleaned)
     except ValueError:
         return None
+
+
+def verify_signed_bet_message(
+    signed_msg: Message,
+    expected_msg: Message,
+    expected_signer: Pubkey,
+) -> tuple[bool, str]:
+    """Verify the signed transaction pays the exact bet issued by the server.
+
+    Allows benign instructions injected by wallets during signing (such as
+    ComputeBudget priority fees or Phantom Lighthouse assertions), while
+    rejecting any extra or altered program instructions.
+    """
+    if bytes(signed_msg) == bytes(expected_msg):
+        return True, "exact"
+
+    if not signed_msg.account_keys or signed_msg.account_keys[0] != expected_signer:
+        return False, "wrong_fee_payer"
+
+    if len(expected_msg.instructions) != 1:
+        return False, "invalid_expected_message"
+
+    exp_ix = expected_msg.instructions[0]
+    exp_pid = expected_msg.account_keys[exp_ix.program_id_index]
+    exp_accts = [expected_msg.account_keys[i] for i in exp_ix.accounts]
+    exp_data = bytes(exp_ix.data)
+
+    bet_matches = 0
+    for ix in signed_msg.instructions:
+        try:
+            pid = signed_msg.account_keys[ix.program_id_index]
+            accts = [signed_msg.account_keys[i] for i in ix.accounts]
+        except IndexError:
+            return False, "invalid_account_index"
+
+        if pid == exp_pid and accts == exp_accts and bytes(ix.data) == exp_data:
+            bet_matches += 1
+        elif pid in WALLET_SAFE_PROGRAMS:
+            continue
+        else:
+            return False, f"unexpected_program:{pid}"
+
+    if bet_matches != 1:
+        return False, f"bet_matches:{bet_matches}"
+
+    return True, "wallet_augmented"
 
 
 def load_house_keypair(path: str) -> Keypair:
@@ -557,16 +610,26 @@ def create_app(
         if spin is None:
             return jsonify({"success": False, "error": err}), 400
 
-        # Validate that the signed transaction matches the exact message issued by the server.
+        # Validate that the signed transaction contains the exact bet issued by the server.
         try:
             signed_tx = Transaction.from_bytes(signed_bytes)
             expected_msg_bytes = base64.b64decode(spin["tx_message_b64"], validate=True)
-            if bytes(signed_tx.message) != expected_msg_bytes:
-                store.release_to_pending(spin_id)
-                return jsonify({"success": False, "error": "La transacción firmada no coincide con la apuesta"}), 400
+            expected_msg = Message.from_bytes(expected_msg_bytes)
             if len(signed_tx.signatures) != 1 or signed_tx.message.account_keys[0] != player_owner:
                 store.release_to_pending(spin_id)
                 return jsonify({"success": False, "error": "Firmante inválido"}), 400
+            ok_msg, reason = verify_signed_bet_message(signed_tx.message, expected_msg, player_owner)
+            if not ok_msg:
+                pids = [
+                    str(signed_tx.message.account_keys[ix.program_id_index])
+                    for ix in signed_tx.message.instructions
+                    if ix.program_id_index < len(signed_tx.message.account_keys)
+                ]
+                log.warning("TX mismatch for spin %s: reason=%s programs=%s", spin_id[:8], reason, pids)
+                store.release_to_pending(spin_id)
+                return jsonify({"success": False, "error": "La transacción firmada no coincide con la apuesta"}), 400
+            if reason != "exact":
+                log.info("Accepted wallet-augmented TX for spin %s (%d ixs)", spin_id[:8], len(signed_tx.message.instructions))
             signed_tx.verify()
         except Exception:
             store.release_to_pending(spin_id)
